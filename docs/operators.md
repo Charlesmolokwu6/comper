@@ -9,7 +9,7 @@ production, so everything runs on Render's free tier.
 | Operator              | Live fares      | Search call                                                                | Auth needed                                         |
 | --------------------- | --------------- | -------------------------------------------------------------------------- | --------------------------------------------------- |
 | GUO Transport         | ✅              | `POST guotransport.com/itinerary` (JSON)                                   | Laravel session cookie + `X-XSRF-TOKEN` (anonymous) |
-| ABC Transport         | ✅              | `POST www.abctransport.com/api/cms_booking_engine.json` `{query:"q2"}`     | none                                                |
+| ABC Transport         | ✅              | `GET abc-wander-api-prod.fusionintel.io/api/v1/ServiceSchedules/v2-search` | none                                                |
 | Chisco Transport      | ✅              | `POST chiscotransport.com.ng/api/bookings/search-buses`                    | none                                                |
 | Peace Mass Transit    | ✅              | `GET pmt.ng/booking/workspace/search`                                      | Laravel session cookie + `X-CSRF-TOKEN` (anonymous) |
 | Okeyson Transports    | ✅              | Next.js Server Action `getAvailabilityQuery` (POST + `Next-Action` header) | anonymous `app_session_token` cookie                |
@@ -37,18 +37,23 @@ Prices move. ABC's Jibowu → Abuja was ₦51,000 for 16 Oct when the compare en
 
 ## Per operator
 
-### ABC Transport, on Bitla's TicketSimply platform
+### ABC Transport, new site (December 2026)
 
-- **Routes:** `GET /cms_js_content.json` returns all 179 origin→destination pairs, and
-  `GET /api/cities.json` returns 29 cities.
-- **Search:** `POST /api/cms_booking_engine.json` with
-  `{"from":"56","to":"2","depart":"YYYY-MM-DD","triptype":"oneway","query":"q2"}`. The trips are
-  in `reservations[]`: `fare_amt`, `available_seats`, `dept_date_num`, `coach_title` and
-  `via_route`.
-- **Firewall:** ModSecurity blocks the bare `abctransport.com` (406) and headless-browser user
-  agents. `www.` with a normal browser user agent works.
-- **Terminals as cities:** ABC models each Lagos terminal as its own "city": Lagos Jibowu, Ajah,
-  Amuwo, Bolade Oshodi, Okota and Mazamaza.
+ABC replaced its TicketSimply site with a new one in December 2026; the old
+`/api/cms_booking_engine.json` now returns 404. The new site calls
+`abc-wander-api-prod.fusionintel.io/api/v1` with no login, cookie or key (an
+`Authorization` header is only added for signed-in customers):
+
+- **Terminals:** `GET /ServiceSchedules/origins` returns `{ id: "Lagos, Jibowu", … }`;
+  `GET /ServiceSchedules/desinations?OriginId=…` (ABC's spelling) the places from one terminal.
+  Names like "QA Test …" are ABC's test terminals and are skipped, as ABC's site does.
+- **Search:** `GET /ServiceSchedules/v2-search?OriginId&DestinationId&Passengers=1&TripType=OneWay`
+  `&Parameters.MinDate&Parameters.MaxDate&Parameters.PageSize&Parameters.PageNumber`. Trips come
+  grouped by date in `data["YYYY-MM-DD"]`: `adultFare`, `availableSeat`, `noOfSeats`,
+  `coachType`, `coachImage` and `serviceName`.
+- **Time:** boarding is `pickUpDate`, a UTC time shown in Lagos time (05:30Z → 06:30), the
+  way ABC's own site shows it.
+- Checked 14 Dec 2026: Lagos Jibowu → Owerri on 16 Dec had four trips (₦45,000–₦68,000).
 
 ### Chisco Transport, a Next.js site
 
@@ -266,7 +271,7 @@ be shared or bookmarked, with previous/next-day buttons and "Change search" back
   (GUO Sienna / Hiace / Hiace Ultra / Luxury, Okeyson Luxurious / Super Executive, ABC
   Executive Express / Sprinter) with each class's cheapest bookable fare. Tapping one filters the
   departures to it.
-  - Photos only come from the operator's own response. Today that is ABC (`coach_image` in q2).
+  - Photos only come from the operator's own response. Today that is ABC (`coachImage` in its search).
   - Everything else gets an unbranded picture of the vehicle type (Sienna, Hiace-style minibus,
     coach) from `client/src/assets/vehicles/*.webp`, supplied by the app owner with the
     background removed. The results page says these show the type, not the operator's own bus.
